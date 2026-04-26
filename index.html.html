@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LinkHub // Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0a0a0a;
+            color: #ededed;
+            background-image: radial-gradient(circle at 50% -20%, #1a1a1a, #0a0a0a);
+            min-height: 100vh;
+        }
+        .glass {
+            background: rgba(23, 23, 23, 0.6);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .card-hover:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255, 255, 255, 0.3);
+            background: rgba(30, 30, 30, 0.8);
+        }
+        .transition-custom {
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0a0a0a; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #444; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <header class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-6">
+            <div>
+                <h2 id="greeting" class="text-sm font-medium text-gray-500 uppercase tracking-widest mb-2">Carregando...</h2>
+                <h1 class="text-4xl font-bold tracking-tight">Meus Atalhos<span class="text-blue-500">.</span></h1>
+            </div>
+            
+            <div class="flex items-center gap-3">
+                <div class="relative group">
+                    <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500"></i>
+                    <input type="text" id="searchInput" placeholder="Filtrar links..." 
+                           class="glass pl-10 pr-4 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 w-64 transition-custom">
+                </div>
+                <button onclick="checkAuth()" class="glass px-4 py-2 rounded-lg text-sm font-medium hover:bg-white hover:text-black transition-custom flex items-center gap-2">
+                    <i data-lucide="lock" class="w-4 h-4"></i> Gerenciar
+                </button>
+            </div>
+        </header>
+
+        <main id="linksGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></main>
+    </div>
+
+    <div id="managerModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="glass w-full max-w-2xl rounded-2xl p-6 md:p-8 shadow-2xl">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-semibold">Configurações de Links</h3>
+                <button onclick="toggleModal(false)" class="text-gray-400 hover:text-white transition-custom">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <form id="linkForm" class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 uppercase">Título</label>
+                    <input type="text" id="title" required class="w-full glass p-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Ex: GitHub">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 uppercase">URL</label>
+                    <input type="url" id="url" required class="w-full glass p-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="https://...">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 uppercase">Categoria</label>
+                    <input type="text" id="category" class="w-full glass p-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Ex: Trabalho">
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 uppercase">Descrição Curta</label>
+                    <input type="text" id="desc" class="w-full glass p-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500" placeholder="Ex: Repositórios">
+                </div>
+                <button type="submit" class="md:col-span-2 bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-lg transition-custom mt-2">
+                    Adicionar Link
+                </button>
+            </form>
+
+            <hr class="border-white/10 mb-6">
+            <div class="max-h-60 overflow-y-auto mb-6 space-y-2" id="editList"></div>
+
+            <div class="flex flex-wrap gap-3 pt-4 border-t border-white/10">
+                <button onclick="exportData()" class="text-xs text-gray-400 hover:text-white flex items-center gap-1">
+                    <i data-lucide="download" class="w-3 h-3"></i> Exportar JSON
+                </button>
+                <label class="text-xs text-gray-400 hover:text-white flex items-center gap-1 cursor-pointer">
+                    <i data-lucide="upload" class="w-3 h-3"></i> Importar JSON
+                    <input type="file" id="importInput" class="hidden" accept=".json" onchange="importData(event)">
+                </label>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configurações de Acesso
+        const AUTH_USER = "santana";
+        const AUTH_PASS = "4150";
+
+        // Estado da Aplicação
+        let links = JSON.parse(localStorage.getItem('my_useful_links')) || [
+            { id: 1, title: 'GitHub', url: 'https://github.com', category: 'Dev', desc: 'Meus Projetos' },
+            { id: 2, title: 'ChatGPT', url: 'https://chat.openai.com', category: 'AI', desc: 'Assistente Inteligente' }
+        ];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            updateGreeting();
+            renderLinks();
+            lucide.createIcons();
+        });
+
+        // Função de Autenticação
+        function checkAuth() {
+            const user = prompt("Usuário:");
+            const pass = prompt("Senha:");
+
+            if (user === AUTH_USER && pass === AUTH_PASS) {
+                toggleModal(true);
+            } else {
+                alert("Acesso Negado: Credenciais incorretas.");
+            }
+        }
+
+        function updateGreeting() {
+            const hour = new Date().getHours();
+            const el = document.getElementById('greeting');
+            const name = "Washington"; // Puxando do seu perfil
+            if (hour < 12) el.innerText = `Bom dia, ${name}`;
+            else if (hour < 18) el.innerText = `Boa tarde, ${name}`;
+            else el.innerText = `Boa noite, ${name}`;
+        }
+
+        function renderLinks(filter = '') {
+            const grid = document.getElementById('linksGrid');
+            const editList = document.getElementById('editList');
+            grid.innerHTML = '';
+            editList.innerHTML = '';
+
+            const filteredLinks = links.filter(l => 
+                l.title.toLowerCase().includes(filter.toLowerCase()) || 
+                l.category.toLowerCase().includes(filter.toLowerCase())
+            );
+
+            filteredLinks.forEach(link => {
+                grid.innerHTML += `
+                    <a href="${link.url}" target="_blank" class="glass p-5 rounded-2xl card-hover transition-custom group">
+                        <div class="flex justify-between items-start mb-4">
+                            <span class="text-[10px] px-2 py-1 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 uppercase font-bold tracking-tighter">
+                                ${link.category || 'Geral'}
+                            </span>
+                            <i data-lucide="external-link" class="w-4 h-4 text-gray-600 group-hover:text-white transition-custom"></i>
+                        </div>
+                        <h4 class="font-bold text-lg mb-1">${link.title}</h4>
+                        <p class="text-sm text-gray-500 line-clamp-2">${link.desc || 'Clique para acessar.'}</p>
+                    </a>
+                `;
+
+                editList.innerHTML += `
+                    <div class="flex items-center justify-between p-3 glass rounded-lg">
+                        <div class="text-sm">
+                            <p class="font-medium">${link.title}</p>
+                            <p class="text-xs text-gray-500">${link.url}</p>
+                        </div>
+                        <button onclick="deleteLink(${link.id})" class="text-red-400 hover:text-red-600 p-2">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `;
+            });
+            lucide.createIcons();
+        }
+
+        document.getElementById('linkForm').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newLink = {
+                id: Date.now(),
+                title: document.getElementById('title').value,
+                url: document.getElementById('url').value,
+                category: document.getElementById('category').value,
+                desc: document.getElementById('desc').value
+            };
+            links.push(newLink);
+            saveAndRefresh();
+            e.target.reset();
+        });
+
+        function deleteLink(id) {
+            if(confirm("Deseja realmente excluir este link?")) {
+                links = links.filter(l => l.id !== id);
+                saveAndRefresh();
+            }
+        }
+
+        function saveAndRefresh() {
+            localStorage.setItem('my_useful_links', JSON.stringify(links));
+            renderLinks();
+        }
+
+        document.getElementById('searchInput').addEventListener('input', (e) => {
+            renderLinks(e.target.value);
+        });
+
+        function toggleModal(show) {
+            const m = document.getElementById('managerModal');
+            m.classList.toggle('hidden', !show);
+        }
+
+        function exportData() {
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(links));
+            const downloadAnchorNode = document.createElement('a');
+            downloadAnchorNode.setAttribute("href", dataStr);
+            downloadAnchorNode.setAttribute("download", "links_backup.json");
+            document.body.appendChild(downloadAnchorNode);
+            downloadAnchorNode.click();
+            downloadAnchorNode.remove();
+        }
+
+        function importData(event) {
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (Array.isArray(imported)) {
+                        links = imported;
+                        saveAndRefresh();
+                        alert('Links importados com sucesso!');
+                    }
+                } catch (err) {
+                    alert('Erro ao importar arquivo JSON.');
+                }
+            };
+            reader.readAsText(event.target.files[0]);
+        }
+    </script>
+</body>
+</html>
